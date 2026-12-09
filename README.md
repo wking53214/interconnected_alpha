@@ -2,6 +2,8 @@
 
 Extracted **observation → named Keys** layer. Version `0.2.0`. Domain packs (`alpha.packs`) turn raw observations into named Keys; two packs ship: pediatric vitals (`alpha.packs.pediatric_vitals`) and service health (`alpha.packs.service_health`, synthetic, a proof that the contract is not tied to medicine), and `alpha.core` is the domain-blind contract both implement. Depends on [`interconnected_zeta`](https://github.com/wking53214/interconnected_zeta) (`zeta.Key` / `zeta.KeySet`).
 
+Contents: [Role Within ≡TACK](#role-within-tack), [1. Pipeline Position & Role](#1-pipeline-position--role), [2. Full System Scope](#2-full-system-scope--architectural-depth), [Domain packs](#domain-packs-alphacore), [3. Non-Goals](#3-what-it-does-not-do--non-goals), [4. Current Status & Gaps](#4-brutally-honest-current-status--gaps), [5. Core Invariants](#5-core-invariants--guarantees), [6. Inputs, Outputs & Type Contracts](#6-inputs-outputs--type-contracts), [7. Stack Integration Topology](#7-stack-integration-topology), [How alpha's output feeds signed lock results](#how-alphas-output-feeds-signed-lock-results), [Optional CNS connection](#optional-cns-connection). In these READMEs ≡TACK is the name of the whole library of repositories; this repo is one small part of it.
+
 ## Role Within ≡TACK
 
 - **What it is.** The observation stage of the small reference spine: it turns a raw observation into named Keys using a domain pack.
@@ -171,6 +173,10 @@ raw vitals
 ```
 
 Who runs this order: CNS's script `chains/spine_run.py`, not observe-perceive's orchestrator (see section 1 for the evidence).
+
+Running the examples (EXECUTED 2026-12-09, Python 3.13, in the environment from the install above): from the repo root, `PYTHONPATH=. python examples/pediatric_discharge.py` and `PYTHONPATH=. python examples/service_degradation.py`. Each prints a timeline of readings, the Keys detected and the lock state. They need `zeta`, which `pip install -e .` brings in from its pinned commit. If you run without that install, put a zeta checkout on `PYTHONPATH` as the example headers say.
+
+CI (`.github/workflows/ci.yml`, INSPECTED 2026-12-09): on push to `main`, on pull requests and on manual run, two jobs on Python 3.10, 3.11, 3.12 and 3.13. `test` installs the package alone and runs `pytest tests/`. `cns` installs the `cns` extra and sets `ALPHA_REQUIRE_CNS=1`, so the connector tests cannot skip.
 
 Example: `examples/pediatric_discharge.py` (full α→ζ timeline).  
 Source of extraction: [`OBSERVE`](https://github.com/wking53214/OBSERVE) / `observe_consolidated.py` in observe-perceive.  
