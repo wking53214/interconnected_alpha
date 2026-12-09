@@ -198,7 +198,7 @@ What this means for alpha's output:
 - **A KeySet that cannot fingerprint is refused under a context** (see the CNS section).
 - **Nothing here is protected unless the operator plugs both in.** With no signer in zeta and no checker in beta, results are unsigned and anyone can build one. Even with both, the signer runs in the same process as the evaluator, so code there that can call it can sign a lock result no evaluation produced. A separate signer process is the next step.
 
-This repo's own tests and API are unchanged by this: its only dependency is still zeta, pinned by commit in `pyproject.toml` (`7069e7f`, section 4).
+This repo's own tests and API are unchanged by this: its only dependency is still zeta, pinned by commit in `pyproject.toml` (`7069e7f`, as written in `pyproject.toml`; section 4 notes that `tests/test_zeta_pin.py` holds the pin).
 
 ## Optional CNS connection
 
