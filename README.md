@@ -11,7 +11,7 @@ Contents: [Role Within ≡TACK](#role-within-tack), [1. Pipeline Position & Role
 - **Owns.** The pack contract (`alpha.core`), two packs, and the CNS binding of a `KeySet`.
 - **Does not own.** Locks (zeta), decisions (beta), custody (delta), the orchestrator path (observe-perceive), or whether thresholds are clinically right (nobody approved the pediatric norms; see section 2).
 - **Depends on.** `zeta`, pinned by commit in `pyproject.toml`. CNS is optional.
-- **Depended on by.** `zeta`, `beta` and `delta` are described as the later stages. Checked 2026-12-09 on the default branches of `zeta`, `beta` and `delta`: only the examples import alpha (`examples/pediatric_discharge.py` in beta, `examples/full_pipeline.py` in delta); their package code does not, and zeta does not import it at all. observe-perceive does not use it (stated in section 4, not re-checked).
+- **Depended on by.** `zeta`, `beta` and `delta` are described as the later stages. Checked 2026-12-09 on the default branches of `zeta`, `beta` and `delta`: only the examples import alpha (`examples/pediatric_discharge.py` in beta, `examples/full_pipeline.py` in delta); their package code does not, and zeta does not import it at all. The runtime consumer is CNS: `chains/spine_run.py` imports `alpha`, `alpha.cns_connector` and both packs, and CNS's `.github/workflows/chains.yml` checks this repository out to run it (read from CNS main on 2026-12-10). observe-perceive does not use it (stated in section 4, not re-checked).
 - **Fail behavior.** Closed on malformed input: `None`, non-finite, `bool` and subclass values are refused at construction, so a missing or non-numeric reading cannot become "not present". Open on out-of-range numbers: there is no range check, so an impossible but finite value is judged like any other number. EXECUTED 2026-11-17: an oxygen saturation of 185 (a slip for 85) was accepted and returned no Key present, and a heart rate of -40 returned `bradycardia`. A pack is trusted in-process code, and its identity and "approved by" text are claims nothing authenticates.
 
 ## 1. Pipeline Position & Role
@@ -40,7 +40,8 @@ This is **not** OBSERVE's full `VitalsSnapshot` (no `patient_id`, no timestamp, 
 
 | Group | Source | Threshold style | Names |
 |---|---|---|---|
-| Single-vital | `RiskAdapters.heuristic` (`observe_consolidated.py:292-340`) | **Age-adjusted** via `PEDIATRIC_NORMS` + `get_age_group` | `critical_o2`, `warning_o2`, `tachycardia`, `bradycardia`, `tachypnea`, `fever`, `hypothermia` |
+| Single-vital | `RiskAdapters.heuristic` (`observe_consolidated.py:292-340`) | **Age-adjusted** via `PEDIATRIC_NORMS` + `get_age_group` | `warning_o2`, `tachycardia`, `bradycardia`, `tachypnea`, `fever` |
+| Single-vital | `RiskAdapters.heuristic` (`observe_consolidated.py:292-340`) | **Fixed absolute thresholds, not age-adjusted** (O2 < 88.0, temperature < 35.0) | `critical_o2`, `hypothermia` |
 | Named syndrome | `RiskAdapters.behavioral_vaccine` (`observe_consolidated.py:517-534`) | **Fixed absolute thresholds, not age-adjusted** | `septic_shock`, `respiratory_distress`, `hypovolemic_shock` |
 
 The age-adjustment asymmetry is reproduced on purpose. Harmonizing it would overstate fidelity.
@@ -74,7 +75,7 @@ examples/service_degradation.py   the same wiring in another industry
 
 ## Domain packs (`alpha.core`)
 
-`alpha.core` holds a domain-blind contract and a registry; it names no domain, and neither does anything else in `alpha` outside `alpha/packs/` (a test checks that).
+`alpha.core` holds a domain-blind contract and a registry; it names no domain, and neither does the package root `alpha/__init__.py` (a test checks both; it does not scan `alpha/cns_connector.py`).
 The pediatric-vitals detectors moved into the pack `alpha.packs.pediatric_vitals` with no change to what they say: a digest of every detector output
 (names, presence, confidence, reasons and each set's `min_confidence`; zeta's key fingerprint is a function of exactly those fields) over a grid of 75,264 readings, captured from the code before the move
 (`tests/golden_pediatric_keys.json`), was reproduced exactly (at commit a54d1dc; the file was re-captured on 2026-11-23 when the heart rate, respiratory rate and newborn fever limits were re-derived, and now pins the new limits). The old top-level names (`alpha.VitalsObservation`, `alpha.observe`, `alpha.PEDIATRIC_NORMS`,
@@ -134,14 +135,14 @@ contract in sentinel_os (kernel contract, declared bounded parameters, fail-loud
 | Threading / IO | Pure functions. No store. |
 | Readings are not authenticated, even when downstream is signed | A signature on a zeta lock result proves who held the signer, not that the readings alpha was given were real. alpha cannot show the readings are authentic (see "How alpha's output feeds signed lock results"). |
 
-`pip install -e ".[dev]" && pytest`. Library, not a service. EXECUTED 2026-12-09 at `5a33b46`, Python 3.13, in a fresh environment that held only this repo and its pins: that command gives 288 passed, 3 skipped (the three need CNS). With the `cns` extra installed (CNS v4.4.0), 392 passed and none skipped, with or without `ALPHA_REQUIRE_CNS=1` (CI's second job sets it). On 2026-11-19 the counts were 281 passed, 3 skipped and 385 passed. Both examples ran to the end. Not run: GitHub CI, Python 3.10 to 3.12. The earlier "62 tests" figure here was out of date.
+`pip install -e ".[dev]" && pytest`. Library, not a service. EXECUTED 2026-12-09 at `5a33b46`, Python 3.13, in a fresh environment that held only this repo and its pins: that command gives 288 passed, 3 skipped (the three need CNS). With the `cns` extra installed (CNS v4.4.0), 392 passed and none skipped, with or without `ALPHA_REQUIRE_CNS=1` (CI's second job sets it). On 2026-11-19 the counts were 281 passed, 3 skipped and 385 passed. Both examples ran to the end. GitHub CI runs both jobs on Python 3.10 to 3.13 (see the CI note in section 7); run 48411867421 at `f2ce41f` passed all eight jobs with the same counts (288 passed, 3 skipped; 392 passed with CNS). The earlier "62 tests" figure here was out of date.
 
 ## 5. Core Invariants & Guarantees
 
 - Fail-closed on illegal vitals (`None` / non-finite).
 - Named Keys only; no silent score blob.
 - `warning_o2` mutually exclusive with `critical_o2`.
-- Syndrome thresholds remain unaadjusted (source asymmetry conserved).
+- Syndrome thresholds remain unadjusted (source asymmetry conserved).
 - Detector output is a `zeta.Key` so ζ can combine it without re-deriving booleans.
 
 No guarantee of clinical correctness, calibration, or completeness of observation.
@@ -160,6 +161,18 @@ keys.names_present()            # set[str]
 keys.is_present("septic_shock") # bool
 keys.get("fever")               # zeta.Key | None
 # Key: name, present, confidence=1.0, reason
+```
+
+The module-level `observe` above passes through no registry. The registry path holds the pack to the Keys and parameters it declared (checked 2026-12-10 after `pip install -e ".[dev]"`; for this reading both paths give `fever`, `septic_shock` and `warning_o2`):
+
+```python
+from alpha import PackRegistry
+from alpha.packs.pediatric_vitals import PediatricVitalsPack
+
+registry = PackRegistry()
+registry.register(PediatricVitalsPack())
+keys = registry.observe("pediatric_vitals", vitals)  # zeta.KeySet
+registry.identity("pediatric_vitals")                # "pack:pediatric_vitals/0.2.0"
 ```
 
 ## 7. Stack Integration Topology
