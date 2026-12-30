@@ -58,23 +58,29 @@ these detectors.
 
 from zeta import Key
 
-from .thresholds import PEDIATRIC_NORMS, get_age_group
+from .thresholds import FIXED_LIMITS, PEDIATRIC_NORMS, get_age_group
 from .vitals import VitalsObservation
 
 
 # --- Single-vital, age-adjusted detectors ---
 # (RiskAdapters.heuristic, observe_consolidated.py:292-340)
 
-def critical_o2(v: VitalsObservation) -> Key:
-    present = v.oxygen_saturation < 88.0
+def _short(limit) -> str:
+    """88.0 as "88" and 38.5 as "38.5": how the reasons have always written a limit."""
+    return str(int(limit)) if limit == int(limit) else str(limit)
+
+
+def critical_o2(v: VitalsObservation, limits=FIXED_LIMITS) -> Key:
+    below = limits["critical_o2_below"]
+    present = v.oxygen_saturation < below
     return Key(
         name="critical_o2",
         present=present,
-        reason=f"O2 {v.oxygen_saturation}% {'< 88% (critical)' if present else '>= 88%'}",
+        reason=f"O2 {v.oxygen_saturation}% " + (f"< {_short(below)}% (critical)" if present else f">= {_short(below)}%"),
     )
 
 
-def warning_o2(v: VitalsObservation, norms=PEDIATRIC_NORMS) -> Key:
+def warning_o2(v: VitalsObservation, norms=PEDIATRIC_NORMS, limits=FIXED_LIMITS) -> Key:
     # Source note (observe_consolidated.py:306-311): WARNING_O2 is an
     # `elif` under CRITICAL_O2. This is NOT a vacuous ordering: every
     # age-adjusted o2_low threshold (90/90/91/92/91) is above 88, so
@@ -83,7 +89,7 @@ def warning_o2(v: VitalsObservation, norms=PEDIATRIC_NORMS) -> Key:
     # critical_o2 does. Reproduced here as an explicit exclusion so the
     # two remain mutually exclusive exactly as in the source.
     thresh = norms[get_age_group(v.age_months)]["o2_low"]
-    present = (not critical_o2(v).present) and v.oxygen_saturation < thresh
+    present = (not critical_o2(v, limits).present) and v.oxygen_saturation < thresh
     return Key(
         name="warning_o2",
         present=present,
@@ -115,44 +121,49 @@ def fever(v: VitalsObservation, norms=PEDIATRIC_NORMS) -> Key:
     return Key(name="fever", present=present, reason=f"Temp {v.temperature} vs threshold {thresh}")
 
 
-def hypothermia(v: VitalsObservation) -> Key:
-    present = v.temperature < 35.0
-    return Key(name="hypothermia", present=present, reason=f"Temp {v.temperature} < 35.0")
+def hypothermia(v: VitalsObservation, limits=FIXED_LIMITS) -> Key:
+    below = limits["hypothermia_temp_below"]
+    present = v.temperature < below
+    return Key(name="hypothermia", present=present, reason=f"Temp {v.temperature} < {float(below)}")
 
 
 # --- Multi-vital named-syndrome detectors, FIXED absolute thresholds ---
 # (RiskAdapters.behavioral_vaccine, observe_consolidated.py:517-534)
 
-def septic_shock(v: VitalsObservation) -> Key:
+def septic_shock(v: VitalsObservation, limits=FIXED_LIMITS) -> Key:
+    o2, hr = limits["septic_shock_o2_below"], limits["septic_shock_hr_above"]
+    rr, temp = limits["septic_shock_rr_above"], limits["septic_shock_temp_above"]
     present = (
-        v.oxygen_saturation < 92.0
-        and v.heart_rate > 140
-        and v.respiratory_rate > 35
-        and v.temperature > 38.5
+        v.oxygen_saturation < o2
+        and v.heart_rate > hr
+        and v.respiratory_rate > rr
+        and v.temperature > temp
     )
     return Key(
         name="septic_shock",
         present=present,
-        reason=("O2<92 and HR>140 and RR>35 and temp>38.5" if present
+        reason=(f"O2<{_short(o2)} and HR>{_short(hr)} and RR>{_short(rr)} and temp>{_short(temp)}" if present
                  else "not all septic_shock conditions met"),
     )
 
 
-def respiratory_distress(v: VitalsObservation) -> Key:
-    present = v.oxygen_saturation < 90.0 and v.respiratory_rate > 45
+def respiratory_distress(v: VitalsObservation, limits=FIXED_LIMITS) -> Key:
+    o2, rr = limits["respiratory_distress_o2_below"], limits["respiratory_distress_rr_above"]
+    present = v.oxygen_saturation < o2 and v.respiratory_rate > rr
     return Key(
         name="respiratory_distress",
         present=present,
-        reason="O2<90 and RR>45" if present else "not all respiratory_distress conditions met",
+        reason=f"O2<{_short(o2)} and RR>{_short(rr)}" if present else "not all respiratory_distress conditions met",
     )
 
 
-def hypovolemic_shock(v: VitalsObservation) -> Key:
-    present = v.heart_rate > 150 and v.oxygen_saturation < 88.0
+def hypovolemic_shock(v: VitalsObservation, limits=FIXED_LIMITS) -> Key:
+    hr, o2 = limits["hypovolemic_shock_hr_above"], limits["hypovolemic_shock_o2_below"]
+    present = v.heart_rate > hr and v.oxygen_saturation < o2
     return Key(
         name="hypovolemic_shock",
         present=present,
-        reason="HR>150 and O2<88" if present else "not all hypovolemic_shock conditions met",
+        reason=f"HR>{_short(hr)} and O2<{_short(o2)}" if present else "not all hypovolemic_shock conditions met",
     )
 
 
@@ -170,18 +181,26 @@ ALL_DETECTORS = (
 )
 
 
-_USES_NORMS = (warning_o2, tachycardia, bradycardia, tachypnea, fever)
+_USES_NORMS = (tachycardia, bradycardia, tachypnea, fever)
 
 
-def detect_all(v: VitalsObservation, norms=PEDIATRIC_NORMS):
-    """Run every registered detector and return the resulting Keys. ``norms`` is the threshold table the age-adjusted detectors read.
+def _arguments(detector, norms, limits):
+    """What a detector reads: the age table, the fixed limits, or (warning_o2, which excludes critical_o2) both."""
+    if detector is warning_o2:
+        return norms, limits
+    return (norms,) if detector in _USES_NORMS else (limits,)
+
+
+def detect_all(v: VitalsObservation, norms=PEDIATRIC_NORMS, limits=FIXED_LIMITS):
+    """Run every registered detector and return the resulting Keys. ``norms`` is the threshold table the age-adjusted detectors read and
+    ``limits`` the fixed limits the others read.
 
     Guards against a copy-paste detector bug silently dropping a Key:
     registry.observe() feeds this straight into zeta.KeySet, which
     de-dupes by name with no warning, so two detectors sharing a name
     by accident would silently lose one of them with no error anywhere.
     """
-    keys = [detector(v, norms) if detector in _USES_NORMS else detector(v) for detector in ALL_DETECTORS]
+    keys = [detector(v, *_arguments(detector, norms, limits)) for detector in ALL_DETECTORS]
     names = [k.name for k in keys]
     if len(names) != len(set(names)):
         dupes = sorted({n for n in names if names.count(n) > 1})

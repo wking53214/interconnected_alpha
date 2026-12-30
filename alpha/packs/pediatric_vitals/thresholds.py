@@ -42,6 +42,28 @@ _RAW = {
 PEDIATRIC_NORMS: Mapping[str, Mapping[str, float]] = MappingProxyType({group: MappingProxyType(dict(row)) for group, row in _RAW.items()})
 
 
+# The limits that do not depend on age, for critical_o2, hypothermia and the three syndrome detectors. Copied from OBSERVE
+# (observe_consolidated.py:292-340 and 517-534) as they stood; not re-derived from published references and not clinically validated.
+FIXED_LIMITS: Mapping[str, float] = MappingProxyType({
+    "critical_o2_below": 88.0,
+    "hypothermia_temp_below": 35.0,
+    "septic_shock_o2_below": 92.0,
+    "septic_shock_hr_above": 140,
+    "septic_shock_rr_above": 35,
+    "septic_shock_temp_above": 38.5,
+    "respiratory_distress_o2_below": 90.0,
+    "respiratory_distress_rr_above": 45,
+    "hypovolemic_shock_hr_above": 150,
+    "hypovolemic_shock_o2_below": 88.0,
+})
+
+
+def limits_from(parameters: Iterable[Any]) -> Mapping[str, float]:
+    """The fixed limits the detectors read, from a pack's parameters. A missing parameter is an error, not a default."""
+    by_name = {p.name: p.value for p in parameters}
+    return MappingProxyType({name: by_name[name] for name in FIXED_LIMITS})
+
+
 def norms_from(parameters: Iterable[Any]) -> Mapping[str, Mapping[str, float]]:
     """The detectors' table, read from a pack's parameters (names ``<group>_<column>``). A missing parameter is an error, not a default."""
     by_name = {p.name: p.value for p in parameters}
