@@ -69,7 +69,7 @@ def test_the_pack_declares_exactly_the_keys_its_detectors_emit():
 
 def test_the_age_group_table_is_declared_as_parameters_with_bounds():
     parameters = PediatricVitalsPack().parameters()
-    assert len(parameters) == 35
+    assert len(parameters) == 45  # 35 age-group thresholds and the 10 limits that do not depend on age
     by_name = {p.name: p for p in parameters}
     for group, row in PEDIATRIC_NORMS.items():
         for key, value in row.items():

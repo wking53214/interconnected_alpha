@@ -102,10 +102,10 @@ a subclass, a non-finite number or an integer too large for a float; `age_months
 
 **The second pack.** `alpha.packs.service_health` takes a `ServiceObservation` (p95 latency in ms, error rate as a fraction, queue depth, and a tier of `interactive` or `batch`) and emits five Keys: `latency_high`, `latency_critical`, `error_burst`, `queue_backlog` and `degraded_service` (high latency together with an error burst). Its 8 thresholds are declared as bounded parameters and are what the detectors use: each pack builds its threshold table from its own declared parameters, and the tables are read-only. They are synthetic, tuned to no real service, and declared "unapproved" the same way. A suite (`tests/test_two_packs_one_contract.py`) holds both packs to the same contract: both register in one registry, are held to the Keys they declared, observe deterministically, record their identity in the existing `origin.transformation` field (which changes the bound content, so the identity is part of what is bound), and feed Zeta locks. `examples/service_degradation.py` runs a service timeline through a Zeta lock.
 
-The pediatric pack declares its 35 age-group thresholds (`PEDIATRIC_NORMS`) as bounded parameters. **Nobody has approved them**: `approved_by` says
+The pediatric pack declares every limit its detectors compare against as bounded parameters: its 35 age-group thresholds (`PEDIATRIC_NORMS`) and the 10 limits that do not depend on age (`FIXED_LIMITS`, for `critical_o2`, `hypothermia` and the three syndrome detectors). **Nobody has approved them**: `approved_by` says
 "unapproved: provisional proxies re-derived 2026-11-23 ...", `approval_date` is the date of the declaration, and the justification repeats that they are not
-independently clinically validated. The fixed absolute thresholds of `critical_o2`, `hypothermia` and the three syndrome detectors are still literals in
-`detectors.py`, not yet declared parameters. Naming a real reviewer is the pack owner's decision.
+independently clinically validated. The 10 limits that do not depend on age are copied from OBSERVE and were not re-derived from published references. The pack also
+refuses a `critical_o2_below` that is not below every age group's `o2_low`. Naming a real reviewer is the pack owner's decision.
 
 Limits, stated plainly: a pack's identity is a producer's claim and nothing here authenticates it; "approved by" is recorded and not
 checked; the contract validates the shape of a declaration, not whether a threshold is right for its domain. Modelled on the cassette
